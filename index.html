@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>FÁBRICA: TURNO ZERO</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050708;color:#e9f1ed;font-family:Arial,sans-serif}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 5px #000}
+#brand{position:absolute;top:14px;left:16px;font-weight:900;letter-spacing:3px;color:#c9e8db;font-size:13px}
+#objective{position:absolute;top:42px;left:16px;background:#07100ed9;border-left:3px solid #e4b74e;padding:10px 13px;max-width:270px;font-size:13px;line-height:1.4}
+#cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:23px;color:#e8fff5}
+#hint{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);background:#07100ed9;padding:9px 14px;border-radius:5px;font-size:12px;text-align:center;max-width:80vw}
+#status{position:absolute;right:15px;top:15px;text-align:right;font-size:12px;color:#c5d5cc}
+#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse,#1b2825eF,#020505f7);z-index:5;padding:22px}
+.panel{max-width:560px;text-align:center;border:1px solid #536b5e;background:#08110fee;padding:28px 25px;box-shadow:0 0 60px #000}
+h1{font-size:clamp(28px,7vw,54px);margin:0 0 8px;letter-spacing:3px;color:#d8eee0}
+.sub{color:#d5ad5a;letter-spacing:4px;font-size:11px;margin-bottom:20px}
+p{color:#b8c8bd;line-height:1.6;font-size:14px}
+button{border:1px solid #d7bd78;background:#b58a3a;color:#111;font-weight:bold;padding:13px 22px;margin:8px;font-size:14px;border-radius:3px}
+#mobile{position:fixed;bottom:18px;left:14px;right:14px;display:none;justify-content:space-between;pointer-events:none}
+.pad{display:grid;grid-template-columns:repeat(3,48px);gap:5px;pointer-events:auto}.pad button{margin:0;padding:12px 0;background:#16231dcc;color:white;border-color:#829789aa}
+#action{pointer-events:auto;align-self:end}
+#toast{position:fixed;top:25%;left:50%;transform:translateX(-50%);background:#101c17eF;padding:12px 18px;border:1px solid #b69a58;display:none;z-index:3}
+@media(max-width:700px){#mobile{display:flex}#hint{bottom:145px}#objective{max-width:220px}}
+</style></head>
+<body>
+<div id="overlay"><div class="panel"><h1>FÁBRICA</h1><div class="sub">TURNO ZERO • PROTÓTIPO DE TERROR 3D</div><p>A fábrica de brinquedos fechou há anos. Uma fita antiga ainda está rodando… e alguma coisa se move no escuro.</p><p><b>Objetivo:</b> encontre a fita, restaure a energia e abra a porta de saída. Use o GrabPack para puxar objetos e ativar mecanismos. Não deixe o mascote chegar perto.</p><p>PC: WASD para andar, mouse para olhar em 360°, E para interagir, clique para usar o GrabPack.<br>Celular: arraste a tela para olhar e use os controles na tela.</p><button id="start">ENTRAR NA FÁBRICA</button></div></div>
+<div id="hud"><div id="brand">FÁBRICA // SETOR 01</div><div id="objective">OBJETIVO: encontre a fita VHS na recepção.</div><div id="cross">+</div><div id="status">GRABPACK: <span id="charge">PRONTO</span><br>FITAS: <span id="tapes">0/1</span></div><div id="hint">Explore a fábrica. Arraste para olhar ao redor.</div></div>
+<div id="toast"></div>
+<div id="mobile"><div class="pad"><span></span><button data-m="forward">▲</button><span></span><button data-m="left">◀</button><button data-m="back">▼</button><button data-m="right">▶</button></div><button id="action">USAR / PEGAR</button></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x080d0c);scene.fog=new THREE.FogExp2(0x080d0c,.035);
+const camera=new THREE.PerspectiveCamera(76,innerWidth/innerHeight,.08,100);camera.position.set(0,1.7,8);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0x9bb5a8,0x17100e,1.15));
+const lamp=new THREE.PointLight(0xffd6a0,32,18,2);lamp.position.set(0,4,3);lamp.castShadow=true;scene.add(lamp);
+const flashlight=new THREE.SpotLight(0xe0f2df,65,22,Math.PI/7,.45,1.5);camera.add(flashlight);flashlight.position.set(0,0,0);flashlight.target.position.set(0,0,-1);camera.add(flashlight.target);scene.add(camera);
+const mat=(c,r=.85,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const wall=mat(0x35413b),floor=mat(0x242a27),metal=mat(0x59635d,.4,.7),yellow=mat(0xd2a73d),toy=mat(0x317b69),dark=mat(0x080b0a),red=mat(0x4d1619);
+function cube(x,y,z,sx,sy,sz,m,cast=true){let o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.position.set(x,y,z);o.castShadow=cast;o.receiveShadow=true;scene.add(o);return o}
+cube(0,-.2,0,22,.4,30,floor);cube(0,5,-15,22,10,.5,wall);cube(-11,5,0,.5,10,30,wall);cube(11,5,0,.5,10,30,wall);cube(0,5,15,22,10,.5,wall);
+for(let z=-12;z<14;z+=5){cube(-5,5,z,.22,10,.22,metal);cube(5,5,z,.22,10,.22,metal)}
+// ceiling beams and industrial lights
+for(let z=-12;z<14;z+=5){cube(0,9.8,z,21,.25,.25,metal);let l=new THREE.PointLight(0xb5d5c0,z%10?9:4,9,2);l.position.set(0,8.7,z);scene.add(l);cube(0,9.3,z,2.2,.12,.8,mat(0x788d80,.25,.5))}
+ // abandoned shelves, crates, toy parts and warning stains
+for(let i=0;i<13;i++){let x=(i%2? -7:7),z=-12+Math.floor(i/2)*3.6;cube(x,1.3,z,2.1,2.6,1.2,metal);for(let j=0;j<3;j++)cube(x,0.45+j*.8,z-.67,2.15,.09,1.3,yellow)}
+for(let i=0;i<18;i++){let x=(Math.sin(i*8)*8),z=-13+(i*2.1)%25;let stain=new THREE.Mesh(new THREE.CircleGeometry(.3+(i%3)*.18,20),red);stain.rotation.x=-Math.PI/2;stain.position.set(x,.012,z);scene.add(stain)}
+// reception desk and VHS
+cube(-3,1,-7,4,1.5,1.2,mat(0x604a35));cube(-3,1.8,-7,.8,.12,.65,metal);
+const tape=cube(-2.5,1.95,-7,.55,.16,.38,mat(0x111719));tape.userData.kind='tape';
+// power switch, door and grab-able crate
+const switchObj=cube(8,2,-11,.3,.5,.25,mat(0x9b2925));switchObj.userData.kind='switch';
+const door=cube(0,3,-14.68,3.2,6,.3,mat(0x293a31));door.userData.kind='door';
+const crate=cube(3,0.8,-2,1.2,1.5,1.2,mat(0x8b6a3d));crate.userData.kind='crate';
+// mascot: tall stitched toy creature with oversized head, glowing eyes, long arms
+const mascot=new THREE.Group();scene.add(mascot);
+const fur=mat(0x176b58),seam=mat(0x0c352d),eye= new THREE.MeshStandardMaterial({color:0xff2424,emissive:0x9d0000,emissiveIntensity:2});
+function part(parent,g,m,x,y,z,sx=1,sy=1,sz=1){let o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;parent.add(o);return o}
+part(mascot,new THREE.SphereGeometry(1,24,18),fur,0,4.4,0,1.15,1.25,.8);
+part(mascot,new THREE.CylinderGeometry(.58,.78,2.5,16),fur,0,2.5,0,.8,1,.7);
+for(let s of [-1,1]){part(mascot,new THREE.CapsuleGeometry(.24,2.1,5,10),fur,s*1.1,2.7,0,.8,1,.8);part(mascot,new THREE.SphereGeometry(.28,16,12),dark,s*.45,4.55,-.67);part(mascot,new THREE.SphereGeometry(.14,16,12),eye,s*.45,4.55,-.9);part(mascot,new THREE.CapsuleGeometry(.25,1.5,4,8),fur,s*.4,.8,0)}
+part(mascot,new THREE.ConeGeometry(.32,.55,8),dark,0,4.05,-.72,1,.7,.5);mascot.position.set(-6,0,-12);mascot.rotation.y=.3;
+let tapeFound=false,power=false,won=false,dead=false,started=false,vel=new THREE.Vector3(),yaw=0,pitch=0,keys={},mobile={};let last=0;
+const hint=document.getElementById('hint'),objective=document.getElementById('objective'),toast=document.getElementById('toast');
+function say(t){toast.textContent=t;toast.style.display='block';setTimeout(()=>toast.style.display='none',2300)}
+function interact(){if(dead||won)return;let dir=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);let ray=new THREE.Raycaster(camera.position,dir,0,4);let hits=ray.intersectObjects([tape,switchObj,door,crate]);if(!hits.length){say('Nada ao alcance.');return}let o=hits[0].object;if(o===tape&&!tapeFound){tapeFound=true;tape.visible=false;document.getElementById('tapes').textContent='1/1';objective.textContent='OBJETIVO: ative o painel vermelho no fundo da fábrica.';say('Fita VHS encontrada. Uma gravação começa a chiar…')}else if(o===switchObj&&tapeFound){power=true;switchObj.material=mat(0x35d66b);lamp.intensity=55;objective.textContent='OBJETIVO: a porta principal está liberada. Encontre a saída.';say('Energia restaurada! Algo acordou no corredor.')}else if(o===door&&power){won=true;showEnd('VOCÊ ESCAPOU','A porta se abriu. Mas a fita continua tocando…')}else if(o===crate){crate.position.x+=dir.x*1.1;crate.position.z+=dir.z*1.1;say('GRABPACK: objeto puxado!')}else say('O mecanismo ainda não responde.')}
+function showEnd(title,msg){let ov=document.getElementById('overlay');ov.style.display='flex';ov.innerHTML=`<div class="panel"><h1>${title}</h1><div class="sub">FÁBRICA // TURNO ZERO</div><p>${msg}</p><button onclick="location.reload()">JOGAR NOVAMENTE</button></div>`}
+document.getElementById('start').onclick=()=>{started=true;document.getElementById('overlay').style.display='none';say('A gravação parou. Você não está sozinho.');};
+document.getElementById('action').onclick=interact;addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='e')interact()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+renderer.domElement.addEventListener('click',()=>{if(started&&innerWidth>700)renderer.domElement.requestPointerLock?.()});
+addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement){yaw-=e.movementX*.0022;pitch-=e.movementY*.0022;pitch=Math.max(-Math.PI/2,Math.min(Math.PI/2,pitch))}});
+let touchX=null,touchY=null;renderer.domElement.addEventListener('touchstart',e=>{touchX=e.touches[0].clientX;touchY=e.touches[0].clientY},{passive:true});renderer.domElement.addEventListener('touchmove',e=>{if(touchX===null)return;let t=e.touches[0];yaw-=(t.clientX-touchX)*.006;pitch-=(t.clientY-touchY)*.006;pitch=Math.max(-Math.PI/2,Math.min(Math.PI/2,pitch));touchX=t.clientX;touchY=t.clientY},{passive:true});
+document.querySelectorAll('[data-m]').forEach(b=>{let k=b.dataset.m;b.ontouchstart=e=>{e.preventDefault();mobile[k]=true};b.ontouchend=()=>mobile[k]=false;b.onmousedown=()=>mobile[k]=true;b.onmouseup=()=>mobile[k]=false;b.onmouseleave=()=>mobile[k]=false});
+function animate(t){requestAnimationFrame(animate);let dt=Math.min((t-last)/1000,.04);last=t;if(started&&!dead&&!won){camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;let f=Number(keys.w||keys.arrowup||mobile.forward)-Number(keys.s||keys.arrowdown||mobile.back),r=Number(keys.d||mobile.right)-Number(keys.a||mobile.left);let move=new THREE.Vector3(r,0,-f).normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);camera.position.addScaledVector(move,dt*4.1);camera.position.x=THREE.MathUtils.clamp(camera.position.x,-9.8,9.8);camera.position.z=THREE.MathUtils.clamp(camera.position.z,-13.7,13.5);camera.position.y=1.7;
+let target=new THREE.Vector3(camera.position.x,0,camera.position.z);let distance=mascot.position.distanceTo(target);if(tapeFound){let toward=target.clone().sub(mascot.position).normalize();mascot.position.addScaledVector(toward,dt*(power?1.15:.7));mascot.lookAt(camera.position.x,2,camera.position.z);if(distance<2.3){dead=true;showEnd('ELE TE ENCONTROU','O mascote bloqueou sua fuga. Tente novamente e use os corredores com cuidado.')}}mascot.position.x=THREE.MathUtils.clamp(mascot.position.x,-9,9);mascot.position.z=THREE.MathUtils.clamp(mascot.position.z,-13,13);
+let d=new THREE.Vector3();camera.getWorldDirection(d);let ray=new THREE.Raycaster(camera.position,d,0,4);let h=ray.intersectObjects([tape,switchObj,door,crate]);hint.textContent=h.length?(h[0].object===tape?'E / USAR: pegar fita VHS':h[0].object===switchObj?'E / USAR: ativar painel':h[0].object===door?'E / USAR: abrir porta':'CLIQUE / USAR: puxar com GrabPack'):'Explore. Procure objetos que brilham.';}
+renderer.render(scene,camera)}
+requestAnimationFrame(animate);addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
